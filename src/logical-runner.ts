@@ -1,3 +1,4 @@
+import { variantOf } from './variants';
 import { applyLogicalStep, conflicts, nextLogicalStep, propagate } from './solver';
 import { type Puzzle } from './puzzle';
 import { digitsOf, gridFromValues, isSolved, type Grid } from './vendor/sudokui/board';
@@ -13,13 +14,13 @@ export function runLogical(g: Grid, p: Puzzle, deadline: number, observer?: {
   while (true) {
     if (performance.now() >= deadline) throw new Error('Logical analysis budget reached.');
     const before = observer ? [...g.cands] : null;
-    if (!propagate(g, p.lines)) return 'contradiction';
+    if (!propagate(g, p.lines, variantOf(p), p.loops)) return 'contradiction';
     if (before) {
       const removed = before.flatMap((mask, c) => digitsOf(mask & ~g.cands[c]).map(digit => ({ cell: c, digit })));
       if (removed.length) observer!.palindrome(removed);
     }
     if (isSolved(g)) return 'solved';
-    const step = nextLogicalStep(g, p.lines);
+    const step = nextLogicalStep(g, p.lines, variantOf(p));
     if (!step) return 'stalled';
     applyLogicalStep(g, step); observer?.step(step);
   }

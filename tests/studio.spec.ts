@@ -19,7 +19,7 @@ async function checkTallyNavigation(page: Page) {
 test('solves, replays, generates, and preserves the original givens on reveal', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await expect(page).toHaveTitle('Palindrome Sudoku Studio');
+  await expect(page).toHaveTitle('One line sudoku');
   expect(await page.locator('link[rel=icon]').getAttribute('href')).toContain('palindrome.svg');
   await page.getByRole('button', { name: 'Generate puzzle', exact: true }).click();
   await expect(page.locator('#status-text')).toContainText('Unique puzzle generated', { timeout: 60000 });
@@ -76,7 +76,7 @@ test('highlights Swordfish evidence and eliminations in the reported puzzle', as
   await page.getByRole('button', { name: 'Load and check puzzle' }).click();
   await expect(page.locator('#status-text')).toContainText('Exactly one solution.');
   await expect(page.locator('#report')).toBeHidden();
-  await expect(page.locator('#import-summary')).toContainText('22 givens · 4 palindromes');
+  await expect(page.locator('#import-summary')).toContainText('22 givens · 4 lines');
   await expect(page.locator('#import-summary')).toContainText('points');
   expect(await page.locator('#load').evaluate(button => button.nextElementSibling?.id)).toBe('import-summary');
   await page.getByRole('button', { name: 'Go to step 18: Swordfish', exact: true }).click();
@@ -144,27 +144,27 @@ test('keeps page URLs free of fragments', async ({ page }) => {
 test('remembers independent Generate and Simulation options after refresh', async ({ page }) => {
   await page.goto('/?page=generate');
   const generate = page.locator('#generation');
-  await generate.getByLabel('Palindrome line lengths (comma-separated)').fill('7, 7');
+  await generate.getByLabel('Line lengths (comma-separated)').fill('7, 7');
   for (const checkbox of await generate.getByRole('checkbox').all()) await checkbox.uncheck();
   await page.reload();
-  await expect(generate.getByLabel('Palindrome line lengths (comma-separated)')).toHaveValue('7, 7');
+  await expect(generate.getByLabel('Line lengths (comma-separated)')).toHaveValue('7, 7');
   for (const checkbox of await generate.getByRole('checkbox').all()) await expect(checkbox).not.toBeChecked();
 
   await page.goto('/?page=simulation');
   const simulation = page.locator('#simulation');
-  await expect(simulation.getByLabel('Palindrome line lengths (comma-separated)')).toHaveValue('5, 5, 5, 5');
-  await simulation.getByLabel('Palindrome line lengths (comma-separated)').fill('3, 3');
+  await expect(simulation.getByLabel('Line lengths (comma-separated)')).toHaveValue('5, 5, 5, 5');
+  await simulation.getByLabel('Line lengths (comma-separated)').fill('3, 3');
   for (const checkbox of await simulation.getByRole('checkbox').all()) await checkbox.uncheck();
   await simulation.getByLabel('Total trials').selectOption('100');
   await simulation.getByLabel('Minimum difficulty').selectOption('2000');
   await page.reload();
-  await expect(simulation.getByLabel('Palindrome line lengths (comma-separated)')).toHaveValue('3, 3');
+  await expect(simulation.getByLabel('Line lengths (comma-separated)')).toHaveValue('3, 3');
   for (const checkbox of await simulation.getByRole('checkbox').all()) await expect(checkbox).not.toBeChecked();
   await expect(simulation.getByLabel('Total trials')).toHaveValue('100');
   await expect(simulation.getByLabel('Minimum difficulty')).toHaveValue('2000');
   await expect(page.locator('#sim-status')).toHaveText('Ready.');
   await page.goto('/?page=generate');
-  await expect(generate.getByLabel('Palindrome line lengths (comma-separated)')).toHaveValue('7, 7');
+  await expect(generate.getByLabel('Line lengths (comma-separated)')).toHaveValue('7, 7');
   for (const checkbox of await generate.getByRole('checkbox').all()) await expect(checkbox).not.toBeChecked();
 });
 
@@ -183,7 +183,7 @@ test('blank lengths generate random puzzles and vary across simulation trials', 
   await page.getByRole('button', { name: 'Start simulation' }).click();
   await expect(page.locator('#sim-status')).toHaveText('Simulation complete.', { timeout: 60000 });
   await expect(page.locator('#sim-results > article')).toHaveCount(10);
-  const lengths = await page.locator('#sim-results p').filter({ hasText: 'Palindrome lengths:' }).allTextContents();
+  const lengths = await page.locator('#sim-results p').filter({ hasText: 'Line lengths:' }).allTextContents();
   expect(new Set(lengths).size).toBeGreaterThan(1);
   await expect(page.locator('#sim-line-lengths')).toHaveValue('');
 });
@@ -226,7 +226,7 @@ test('copies simulation grids as puzzle strings and PNG images', async ({ page }
   const downloadPromise = page.waitForEvent('download');
   await card.getByRole('button', { name: 'Save grid image', exact: true }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('palindrome-trial-1.png');
+  expect(download.suggestedFilename()).toBe('one-line-sudoku-trial-1.png');
   await download.saveAs('test-results/simulation-grid.png');
   await card.getByRole('button', { name: 'Copy puzzle string', exact: true }).click();
   await expect(page.locator('#sim-copy')).toBeVisible();
@@ -238,14 +238,14 @@ test('runs a simulation trial and opens its walkthrough', async ({ page }) => {
   const simulation = page.locator('#simulation');
   await expect(simulation.getByLabel('Minimum difficulty')).toHaveValue('1000');
   await simulation.getByLabel('Minimum difficulty').selectOption('0');
-  await simulation.getByLabel('Palindrome line lengths (comma-separated)').fill('3, 3');
+  await simulation.getByLabel('Line lengths (comma-separated)').fill('3, 3');
   await expect(simulation.getByLabel('Rotationally symmetric lines')).toBeChecked();
   await expect(simulation.getByLabel('Rotationally symmetric givens')).toBeChecked();
-  await expect(simulation.getByLabel('Leave palindrome cells empty')).toBeChecked();
+  await expect(simulation.getByLabel('Leave line cells empty')).toBeChecked();
   await expect(simulation.getByLabel('Logical techniques only')).toBeChecked();
   await page.getByLabel('Total trials').selectOption('10');
   await page.getByRole('button', { name: 'Start simulation' }).click();
-  await expect(simulation.getByLabel('Palindrome line lengths (comma-separated)')).toBeDisabled();
+  await expect(simulation.getByLabel('Line lengths (comma-separated)')).toBeDisabled();
   await expect(page.locator('#sim-status')).toHaveText('Simulation complete.', { timeout: 60000 });
   await expect(page.locator('#sim-counts')).toContainText('10 completed');
   await expect(page.locator('#sim-results .board')).toHaveCount(10);

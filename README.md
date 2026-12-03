@@ -1,10 +1,17 @@
-# Palindrome Sudoku Studio
+# One line sudoku
 
-A TypeScript/Vite maker, generator, and solver, based on the visual design and
-shared solving foundation of [ThermoSudoku](https://github.com/nahiphog/ThermoSudoku).
-There is one variant, Palindrome Sudoku:
+A browser-based TypeScript/Vite generator, solver, and analysis studio for four Sudoku variants. Based on the visual design and shared solving foundation of [ThermoSudoku](https://github.com/nahiphog/ThermoSudoku). The original 12321 logo is retained.
 
-> Normal sudoku rules apply. The grey lines are palindromes, that is the digits placed on them must read the same in either direction.
+## Variants
+
+Normal Sudoku rules apply to every puzzle.
+
+- **Palindrome sudoku (grey):** digits along each line read the same in both directions.
+- **Region sum lines (light blue):** along each line, the numbers in every region it passes through have the same sum. A region is a 3×3 box; all cells of that line in a box contribute to that box's sum, including when the path re-enters it.
+- **Renban (purple):** digits along each line form a non-repeating consecutive set, in any order.
+- **German whispers (green):** digits in cells directly connected by a line differ by at least 5.
+
+Region sum lines and German whispers offer **None / Some / All** closed loops. Some guarantees both open and closed lines. A closed loop connects the last cell to the first; German whispers enforces its difference rule on that edge too. With line symmetry, partners have the same loop status, so Some requires at least four lines (two without symmetry). German whispers loops need even lengths of at least four.
 
 ## Run locally
 
@@ -19,99 +26,42 @@ npm run build
 npm run test:e2e
 ```
 
-Browser tests require Playwright Chromium (`npx playwright install chromium`).
-The production output is `dist/`. Relative asset URLs support GitHub Pages
-repository subpaths. A Pages workflow is included; configure the repository's
-Pages source to GitHub Actions before publishing. No hosting account is needed
-for local use.
+Browser tests require Playwright Chromium (`npx playwright install chromium`). Production output is `dist/`. Relative assets support GitHub Pages repository subpaths. The included Pages workflow runs unit tests and builds before deploying; set the repository's Pages source to GitHub Actions.
 
 ## Features
 
-- Enter givens using the keyboard or keypad. Arrow keys move selection.
-- Draw lines by clicking adjacent cells in order and selecting **Finish line**.
-  Erase line removes the most recently added line through the clicked cell.
-  Undo restores edits, imports, and generated puzzles.
-- Generate disjoint palindrome paths with selectable count and length, optional
-  rotational symmetry of clue positions, and optional logical-only solving.
-- Check for zero, one, or multiple solutions. Multiple solutions display two
-  completed grids with differing cells highlighted. Timeouts remain inconclusive.
-- Reveal/hide the verified solution without altering puzzle givens or exports.
-- Replay the actual solution with candidate eliminations, placements, trials,
-  backtracking, technique tallies, and difficulty ratings.
-- Import JSON, PS1 puzzle strings, or 81 digits with `0`/`.` blanks. Imported
-  entries are reset to the original givens for checking and editing.
-- Copy puzzle strings, export JSON, save the displayed digits/lines as PNG,
-  and automatically save the puzzle in local storage. Clipboard failure offers
-  a selectable-text fallback.
-- Responsive desktop/mobile layouts and a matching `12321` SVG logo/favicon.
+- Generate unique puzzles with custom or random line lengths, optional rotational line/clue symmetry, empty line cells, and logical-only solving.
+- Import puzzle JSON, compact puzzle strings, or 81 digits with 0 / . blanks. The displayed grid is read-only.
+- Check for zero, one, or multiple solutions. Multiple solutions display two completions with differing cells highlighted; timeouts remain inconclusive.
+- Reveal a verified solution without changing the original givens or exports.
+- Follow a walkthrough with candidate eliminations, placements, successful guesses, technique tallies, and estimated difficulty.
+- Display all candidates, Snyder notes, or no notes.
+- Run batch simulations with difficulty distributions and filtered results; open each result's walkthrough.
+- Copy puzzle strings, export JSON, and save PNG images with the variant's line color and loop closure.
+- Save the current puzzle and independent Generate/Simulation settings in local storage.
 
-## Constraints and solver
+## Solver and generation
 
-Mirrored positions have equal candidate domains. Equality propagates to a fixed
-point along palindrome lines. The solver enforces normal rows, columns and
-3×3 boxes at every search node. Even-length continuous paths are impossible:
-their middle two neighboring cells would need equal digits. Generation offers
-odd lengths 3, 5, 7 and 9; import accepts longer paths and reports contradictions
-when checked. Palindrome lines cannot share cells or cross.
+The shared solver applies normal row, column and box constraints together with the selected variant's rule at every search node. Palindrome equality propagates mirrored domains; Renban uses exact all-different matching over consecutive intervals; whispers filters adjacent digit pairs; region sums intersect attainable box totals and remove unsupported candidates. Region sums use non-repeating assignments within each box; search and shared Sudoku deductions additionally enforce relationships between boxes.
 
-The actual sudokUI modules imported by ThermoSudoku are retained unchanged.
-The logical repertoire includes singles, locked candidates, naked/hidden subsets
-(2–4), basic fish (2–4), XY/XYZ/W wings, skyscrapers, two-string
-kites, empty rectangles, and **Phistomefel Ring**. See THIRD_PARTY_NOTICES.md.
+The logical repertoire includes singles, locked candidates, naked/hidden subsets (2–4), basic fish (2–4), XY/XYZ/W wings, skyscrapers, two-string kites, empty rectangles, and Phistomefel Ring. Palindrome locked candidates runs only for palindrome puzzles. The imported sudokUI modules remain unchanged; see THIRD_PARTY_NOTICES.md.
 
-Phistomefel Ring is registered in `src/solver.ts`'s common `nextLogicalStep`,
-independently of line constraints, so classic puzzles with no lines and future
-categories using this shared solver inherit it. Its exact sets are:
+Each productive line-reduction round adds 5 points. Palindrome locked candidates adds 50 and Phistomefel Ring adds 200 per productive step. Other logical techniques use sudokUI weights. Each retained Brute force guess adds 10,000. Walkthroughs and scores retain only the successful solution path; difficulty is an engine estimate, not a calibrated human rating.
 
-- Ring: R3C3–R3C7, R4C3/R4C7, R5C3/R5C7, R6C3/R6C7, R7C3–R7C7.
-- Corners: the four 2×2 corner blocks.
+Generation starts from shuffled standard-pattern Sudoku completions, constructs compatible lines, and tests shuffled clue removals (rotational pairs when enabled). Accepted removals preserve proven uniqueness. Logical-only mode additionally requires the shared logical runner to finish without guessing. The generator verifies uniqueness again and records a walkthrough before returning. Remaining clues or rotational clue groups are necessary for uniqueness under the selected line constraints; this does not imply a globally minimum clue count.
 
-These are equal **multisets**, not pairs of corresponding equal cells.
-Conservative per-digit lower/upper count bounds eliminate surplus candidates
-or force required placements in either direction. Each productive per-digit
-step adds **200 points**, regardless of the number of affected cells. A scan
-without a deduction adds nothing. This applies to solving, logical generation
-certification, walkthroughs, and tallies. Future categories must preserve normal
-9×9 Sudoku rules and call the common logical runner. Other repositories are
-not automatically changed.
+Generation supports at most 12 disjoint, non-crossing lines and 65 line cells. Lengths are 2–15, or 2–9 for Renban. Adjacent cells may be orthogonal or diagonal. Generated region sum lines cross at least two boxes. Some requested layouts may be infeasible; generation retries for up to 60 seconds and reports failure instead of accepting an unverified puzzle. Checks and walkthroughs have 15-second budgets. Workers can be cancelled without changing the current puzzle.
 
-Other ratings use the imported sudokUI weights; palindrome reduction rounds add
-5 and palindrome locked candidates add 50. The latter transports a house's
-possible digit positions through mirrored equality and removes that digit from
-cells seen in every case.
+## Data formats and compatibility
 
-Walkthroughs retain only the successful solution path. Each retained Brute force
-guess adds 10,000 points and is explicitly labeled as a guess. Failed branches,
-their deductions, and their scores are discarded; technique tallies refer only
-to displayed steps. Difficulty is an engine-dependent estimate, not a calibrated
-measure of human difficulty.
+JSON retains version 1:
 
-## Generation and limits
+```json
+{ "version": 1, "variant": "region-sum", "values": [], "givens": [], "lines": [], "loops": [] }
+```
 
-The generator randomizes a valid Sudoku grid, constructs matching paths, and
-tests shuffled clue removals (rotational pairs when enabled). Every accepted
-removal preserves proven uniqueness. Logical-only mode additionally requires
-the shared logical solver to complete the puzzle. A final independent search
-verifies uniqueness and records a walkthrough. This construction differs from
-ThermoSudoku's layout-first method because mirrored equality is nondirectional.
-By default all palindrome cells start empty. When clue symmetry is enabled, their rotated counterparts start empty too.
+The example shows field names; values and givens must each contain 81 digits (0–9). Lines contain distinct adjacent row-major cell indices (0–80). Optional loops contains one boolean per line; do not repeat the first cell in the stored path. A nonzero given must match its value. Variant IDs are palindrome, region-sum, renban, and german-whispers. Missing variant defaults to palindrome; missing loops means open lines, preserving older saved puzzles.
 
-Generation is limited to 60 seconds, 1–12 disjoint lines, and at most 65 occupied
-line cells. The generator only returns a puzzle after every remaining clue (or rotational clue group) has been shown necessary for uniqueness. A timeout cannot certify a puzzle.
-Construction starts from shuffled standard-pattern grids rather than sampling
-all Sudoku completions uniformly. Solver checks and walkthroughs each have a
-15-second budget. Workers can be cancelled immediately without changing the
-current puzzle. No unsupported fallback is silently accepted.
+Legacy palindrome strings remain `PS1|<81 givens>|<paths>`. Other variants use `OLS1|<variant>|<81 givens>|<paths>`. Each path concatenates two-digit row/column coordinates; semicolons separate paths. Prefix a closed path with L. Strings and JSON preserve puzzle rules and geometry, not a revealed solution or walkthrough. Plain 81-digit grids default to classic Sudoku (palindrome type with no lines).
 
-## Data format
-
-JSON: `{ version: 1, values: number[81], givens: number[81], lines: number[][] }`.
-Digits are 0–9; line cells are row-major indices 0–80. Paths contain distinct,
-adjacent cells. A nonzero given must match its value.
-
-Compact format: `PS1|<81 givens>|<paths>`; each path concatenates two-digit
-row/column coordinates, and semicolons separate paths. Direction is irrelevant.
-Neither the compact string nor JSON includes a revealed solution or walkthrough.
-
-GPL-3.0-only. All puzzle processing stays in the browser. The inherited stylesheet
-loads Google Fonts, with system fallbacks.
+GPL-3.0-only. All puzzle processing stays in the browser. The inherited stylesheet loads Google Fonts with system fallbacks.

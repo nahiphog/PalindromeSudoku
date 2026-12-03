@@ -7,6 +7,9 @@ const supported: Tech[] = [
 ];
 export const repertoire = [...supported.map(key => ({ ...TECHS[key], name: key === 'BRUTE_FORCE' ? 'Brute force' : TECHS[key].name })),
   { name: 'Palindrome matching', score: 5, level: 'Easy', category: 'Palindromes' },
+  { name: 'Region sum lines reduction', score: 5, level: 'Easy', category: 'Region sum lines' },
+  { name: 'Renban reduction', score: 5, level: 'Easy', category: 'Renban' },
+  { name: 'German whispers reduction', score: 5, level: 'Easy', category: 'German whispers' },
 ].sort((a, b) => a.score - b.score || a.name.localeCompare(b.name));
 export function mountTechniquesPage() {
   const page = document.createElement('main'); page.id = 'techniques-page'; page.hidden = true;

@@ -1,9 +1,11 @@
+import { canLoop, VARIANTS, type Variant, type LoopMode } from './variants';
+import { findVariantLines } from './variant-generator';
 import { adjacent, blank, linesOverlap, type Puzzle } from './puzzle';
 import { solve } from './solver';
 import { checkLogical } from './logical-runner';
 import { analyze, type Analysis } from './walkthrough';
 /** An empty lengths array requests a fresh random layout on each generation call. */
-export interface GenerationOptions { lengths: number[]; emptyLines?: boolean; symmetricLines?: boolean; symmetric: boolean; logicalOnly: boolean }
+export interface GenerationOptions { variant?: Variant; loopMode?: LoopMode; lengths: number[]; emptyLines?: boolean; symmetricLines?: boolean; symmetric: boolean; logicalOnly: boolean }
 export interface Generated { puzzle: Puzzle; solution: number[]; analysis: Analysis; elapsed: number; attempts: number }
 const shuffle = <T>(items: T[], random: () => number): T[] => {
   const result = [...items];
@@ -79,7 +81,14 @@ export function randomLineLengths(symmetric: boolean, random = Math.random): num
 /** Construction uses a known valid completion; each removal is independently checked.
  * Logical-only generation retries layouts whose final clue set needs search. */
 export function generate(options: GenerationOptions, progress: (text: string) => void = () => {}, random = Math.random, budgetMs = 60000): Generated {
-  const { lengths, symmetricLines = true } = options;
+  const { lengths, symmetricLines = true, variant = 'palindrome', loopMode = 'none' } = options;
+  if (!Object.hasOwn(VARIANTS, variant)) throw new Error('Unknown Sudoku variant.');
+  if (!['none', 'some', 'all'].includes(loopMode)) throw new Error('Unknown loop option.');
+  if (loopMode !== 'none' && !canLoop(variant)) throw new Error('This variant does not support loops.');
+  if (variant === 'renban' && lengths.some(n => n > 9)) throw new Error('Renban lengths must be between 2 and 9.');
+  if (lengths.length && loopMode === 'some' && lengths.length < (symmetricLines ? 4 : 2)) throw new Error('Some loops requires at least two lines, or four with line symmetry.');
+  if (lengths.length && loopMode === 'all' && lengths.some(n => n < 3 || (variant === 'german-whispers' && n % 2))) throw new Error('Closed lines need at least three cells; German whispers loops need even lengths of at least four.');
+  if (lengths.length && loopMode === 'some' && !lengths.some(n => n >= 3 && (variant !== 'german-whispers' || n % 2 === 0))) throw new Error('Include a length suitable for a loop (an even length of at least four for German whispers).');
   if (lengths.length > 12 || lengths.some(n => !Number.isInteger(n) || n < 2 || n > 15) ||
     lengths.reduce((sum, n) => sum + n, 0) > 65) {
     throw new Error('Enter 1–12 comma-separated whole-number lengths from 2 to 15, totaling at most 65 cells.');
@@ -89,21 +98,31 @@ export function generate(options: GenerationOptions, progress: (text: string) =>
     throw new Error('Rotational symmetry requires each length to appear an even number of times. Change the lengths or turn off line symmetry.');
   }
   const start = performance.now(), deadline = start + budgetMs;
+  // A hard candidate must not consume the entire generation budget. Discard the
+  // layout on inconclusive checks, so no unproved clue removal is ever accepted.
+  const checkBudget = () => Math.max(1, Math.min(deadline - performance.now(), variant === 'palindrome' ? Infinity : 1000));
   let attempts = 0;
   layouts: while (performance.now() < deadline) {
     // Retry random lengths as well as the layout so an infeasible combination cannot stall a trial.
-    const trialLengths = lengths.length ? lengths : randomLineLengths(symmetricLines, random);
-    attempts++; progress(`Finding a palindrome layout · attempt ${attempts} · lengths ${trialLengths.join(',')}`);
-    const solution = completedGrid(random), lines = findLines(solution, trialLengths, symmetricLines, random);
-    if (!lines || linesOverlap(lines)) continue;
-    const puzzle: Puzzle = { ...blank(), lines, values: [...solution], givens: [...solution] };
+    const trialLengths = lengths.length ? lengths : randomLineLengths(symmetricLines, random).map(n => {
+      let length = variant === 'renban' ? Math.min(n, 9) : n;
+      if (loopMode !== 'none') { length = Math.max(length, 4); if (variant === 'german-whispers' && length % 2) length--; }
+      return length;
+    });
+    if (trialLengths.reduce((a, b) => a + b, 0) > 65) continue;
+    attempts++; progress(`Finding a ${VARIANTS[variant].name} layout · attempt ${attempts} · lengths ${trialLengths.join(',')}`);
+    const solution = completedGrid(random);
+    const layout = variant === 'palindrome' ? { lines: findLines(solution, trialLengths, symmetricLines, random), loops: trialLengths.map(() => false) } : findVariantLines(solution, trialLengths, symmetricLines, variant, loopMode, random, deadline);
+    if (!layout?.lines || linesOverlap(layout.lines, layout.loops)) continue;
+    const { lines, loops } = layout;
+    const puzzle: Puzzle = { ...blank(), variant, lines, loops, values: [...solution], givens: [...solution] };
     const orbits = shuffle(Array.from({ length: options.symmetric ? 41 : 81 }, (_, c) => c), random);
     if (options.emptyLines !== false) {
       for (const cell of lines.flat()) {
         puzzle.givens[cell] = puzzle.values[cell] = 0;
         if (options.symmetric) puzzle.givens[80 - cell] = puzzle.values[80 - cell] = 0;
       }
-      const initial = solve(puzzle, deadline - performance.now(), false);
+      const initial = solve(puzzle, checkBudget(), variant === 'region-sum');
       if (!initial.exhausted || initial.solutions.length !== 1) continue;
     }
     for (const c of orbits) {
@@ -111,14 +130,14 @@ export function generate(options: GenerationOptions, progress: (text: string) =>
       const cells = options.symmetric ? [...new Set([c, 80 - c])] : [c];
       if (!puzzle.givens[c]) continue;
       cells.forEach(i => { puzzle.givens[i] = 0; puzzle.values[i] = 0; });
-      const check = solve(puzzle, deadline - performance.now(), false);
+      const check = solve(puzzle, checkBudget(), variant === 'region-sum');
       if (!check.exhausted) continue layouts;
       // A second solution survives any subsequent clue removal, so this orbit
       // never needs to be checked again after a conclusive rejection.
       if (check.solutions.length !== 1) cells.forEach(i => { puzzle.givens[i] = solution[i]; puzzle.values[i] = solution[i]; });
       progress(`Removing clues · ${puzzle.givens.filter(Boolean).length} givens remain`);
     }
-    const verified = solve(puzzle, Math.max(1, deadline - performance.now()), false);
+    const verified = solve(puzzle, checkBudget(), variant === 'region-sum');
     if (!verified.exhausted || verified.solutions.length !== 1) continue;
     if (options.logicalOnly && !checkLogical(puzzle, deadline)) continue;
     const analysis = analyze(puzzle, Math.max(1, deadline - performance.now()), !options.logicalOnly);

@@ -3,6 +3,7 @@ import type { Analysis } from './walkthrough';
 
 const scores = new Map(Object.values(TECHS).map(info => [info.name.toLowerCase(), info.score]));
 scores.set('palindrome matching', 5);
+for (const name of ['region sum lines reduction', 'renban reduction', 'german whispers reduction']) scores.set(name, 5);
 export const techniqueScore = (name: string) => scores.get(name.toLowerCase()) ?? Infinity;
 
 /** Step references and counts cover only the successful solution path. */

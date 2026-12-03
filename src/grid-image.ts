@@ -1,3 +1,4 @@
+import { drawnLine, variantOf, VARIANTS } from './variants';
 import type { Puzzle } from './puzzle';
 
 /** Draw only the grid, with palindrome strokes beneath box boundaries and digits. */
@@ -6,8 +7,9 @@ export function gridImageCanvas(puzzle: Puzzle, values = puzzle.givens): HTMLCan
   canvas.width = canvas.height = 904;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 904, 904); ctx.translate(2, 2);
-  ctx.lineWidth = 26; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#ccccd0';
-  for (const line of puzzle.lines) {
+  ctx.lineWidth = 26; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = VARIANTS[variantOf(puzzle)].color;
+  for (let index = 0; index < puzzle.lines.length; index++) {
+    const line = drawnLine(puzzle, index);
     ctx.beginPath();
     line.forEach((c, i) => {
       const x = c % 9 * 100 + 50, y = Math.floor(c / 9) * 100 + 50;

@@ -1,5 +1,6 @@
+import { lineMarkup, variantOf, VARIANTS } from './variants';
 import type { Generated } from './generator';
-import { generationOptionsMarkup, readGenerationOptions } from './generation-options';
+import { bindVariantOptions, generationOptionsMarkup, readGenerationOptions } from './generation-options';
 import { encodePuzzle } from './puzzle';
 import { rememberOptions } from './saved-options';
 import { gridImageBlob } from './grid-image';
@@ -22,6 +23,7 @@ export function mountSimulation(root: HTMLElement, open: (result: Generated) => 
   <div id="sim-results"></div><textarea id="sim-copy" readonly hidden aria-label="Puzzle string"></textarea></section>`;
   const el = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>('#sim-' + id)!;
   rememberOptions(root, 'simulation');
+  bindVariantOptions(root, 'sim-');
   let worker: Worker | null = null, total = Number(el<HTMLSelectElement>('trials').value), completed = 0, failed = 0, page = 0;
   const scores = new Map<number, number>();
   const matches: { trial: number; result: Generated }[] = [];
@@ -48,10 +50,10 @@ export function mountSimulation(root: HTMLElement, open: (result: Generated) => 
       const card = document.createElement('article');
       card.className = 'card';
       const { puzzle, analysis, elapsed } = result;
-      const lines = puzzle.lines.map(line => `<polyline points="${line.map(c => `${c % 9 * 100 + 50},${Math.floor(c / 9) * 100 + 50}`).join(' ')}"/>`).join('');
+      const lines = lineMarkup(puzzle);
       card.innerHTML = `<h3>Trial ${trial}</h3><div class="board" style="max-width:260px"><svg class="line-overlay" viewBox="0 0 900 900" aria-hidden="true">${lines}</svg><div class="cells">${puzzle.givens.map((digit, cell) => `<div class="cell given ${[2, 5].includes(cell % 9) ? 'box-right' : ''} ${[2, 5].includes(Math.floor(cell / 9)) ? 'box-bottom' : ''}">${digit || ''}</div>`).join('')}</div></div>
       <p>${analysis.level} · ${analysis.score} points · ${puzzle.givens.filter(Boolean).length} givens · ${(elapsed / 1000).toFixed(2)} s</p>
-      <p>Palindrome lengths: ${puzzle.lines.map(line => line.length).join(', ')}</p>
+      <p>${VARIANTS[variantOf(puzzle)].name} · Line lengths: ${puzzle.lines.map(line => line.length).join(', ')}</p>
       <p>Hardest technique: ${analysis.hardest}</p><div class="simulation-actions"><button class="primary">View walkthrough</button><button class="outline">Copy puzzle string</button><button class="outline">Copy grid image</button><button class="outline" hidden>Save grid image</button></div><p class="copy-status" role="status"></p>`;
       const [walk, copy, copyImage, saveImage] = card.querySelectorAll('button');
       const feedback = card.querySelector<HTMLElement>('.copy-status')!;
@@ -75,7 +77,7 @@ export function mountSimulation(root: HTMLElement, open: (result: Generated) => 
         try {
           const url = URL.createObjectURL(await gridImageBlob(puzzle));
           const link = document.createElement('a');
-          link.href = url; link.download = `palindrome-trial-${trial}.png`; link.click();
+          link.href = url; link.download = `one-line-sudoku-trial-${trial}.png`; link.click();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
           feedback.textContent = 'Grid image saved.';
         } catch { feedback.textContent = 'Could not create the grid image. Please try again.'; }

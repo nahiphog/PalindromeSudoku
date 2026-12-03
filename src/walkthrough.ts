@@ -1,3 +1,4 @@
+import { variantOf, VARIANTS } from './variants';
 import { TECHS } from './techniques';
 import { conflicts } from './solver';
 import { runLogical } from './logical-runner';
@@ -32,6 +33,13 @@ export function analyze(p: Puzzle, budgetMs = 10000, allowBruteForce = true): An
   function search(g: Grid): Grid | null {
     const state = runLogical(g, p, deadline, {
       palindrome: removed => {
+        if (variantOf(p) !== 'palindrome') {
+          const name = `${VARIANTS[variantOf(p)].name} reduction`;
+          const cells = new Set(removed.map(e => e.cell));
+          const primary = p.lines.filter(line => line.some(c => cells.has(c))).flat().flatMap(cell => digitsOf(g.values[cell] ? bit(g.values[cell]) : g.cands[cell]).map(digit => ({ cell, digit })));
+          add(g, 'logic', name, `${VARIANTS[variantOf(p)].rule} Remove ${removed.length} candidates that cannot satisfy the line rule.`, [], removed, { primary });
+          credit(name, 5, 'Easy'); return;
+        }
         const affected = new Set(removed.map(({ cell }) => cell));
         const mirrored = new Set<number>();
         for (const line of p.lines) for (let i = 0; i < Math.floor(line.length / 2); i++) {
@@ -50,7 +58,7 @@ export function analyze(p: Puzzle, budgetMs = 10000, allowBruteForce = true): An
     });
     if (state === 'solved') return g;
     if (state === 'contradiction') {
-      add(g, 'contradiction', 'Contradiction', 'This trial leaves no legal completion: Sudoku candidates or palindrome equality cannot be satisfied.'); return null;
+      add(g, 'contradiction', 'Contradiction', 'This trial leaves no legal completion: Sudoku candidates or line constraints cannot be satisfied.'); return null;
     }
     if (!allowBruteForce) throw new LogicalSolveStalled();
     let cell = -1, count = 10;
@@ -77,7 +85,7 @@ export function analyze(p: Puzzle, budgetMs = 10000, allowBruteForce = true): An
   const grid = gridFromValues(p.givens);
   add(grid, 'start', 'Starting puzzle', 'Begin with the original givens. The small digits show remaining candidates; no solution digits have been revealed.');
   const solved = search(grid); if (!solved) throw new Error('This puzzle has no solution walkthrough.');
-  add(solved, 'finish', 'Puzzle complete', 'Every row, column, box, and palindrome satisfies the rules. The walkthrough has reached a valid completion.');
+  add(solved, 'finish', 'Puzzle complete', 'Every row, column, box, and line satisfies the rules. The walkthrough has reached a valid completion.');
   let level = LEVELS.indexOf(result.level);
   while (level < LEVELS.length - 1 && result.score > LEVEL_MAX_SCORE[LEVELS[level]]) level++;
   result.level = LEVELS[level]; return result;

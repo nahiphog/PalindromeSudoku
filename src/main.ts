@@ -1,9 +1,10 @@
+import { lineMarkup, variantOf, VARIANTS } from './variants';
 import { mountSimulation } from './simulation';
 import { gridImageCanvas } from './grid-image';
 import { walkthroughHighlights } from './walkthrough-highlights';
 import { snyderNotes } from './notation';
 import { rememberOptions } from './saved-options';
-import { generationOptionsMarkup, readGenerationOptions } from './generation-options';
+import { bindVariantOptions, generationOptionsMarkup, readGenerationOptions } from './generation-options';
 import './style.css';
 import './studio.css';
 import { decodePuzzle, encodePuzzle, example, validatePuzzle, type Puzzle } from './puzzle';
@@ -20,20 +21,20 @@ let worker: Worker | null = null, analysis: Analysis | null = null, solutions: n
 let generationStart = 0, timer: ReturnType<typeof setInterval> | undefined;
 try { const saved = localStorage.getItem('palindrome-studio-v1'); if (saved) puzzle = validatePuzzle(JSON.parse(saved)); puzzle.values = [...puzzle.givens]; } catch { /* Local storage is optional. */ }
 $('#app').innerHTML = `
-<header class="topbar"><details id="page-menu"><summary>Generate</summary><nav class="page-nav" aria-label="Pages"><a href="?page=generate">Generate</a><a href="?page=import-grid">Import grid</a><a href="?page=simulation">Simulation</a><a href="?page=techniques">Techniques</a></nav></details><a class="brand" href="./"><img class="brand-icon" src="${import.meta.env.BASE_URL}palindrome.svg" alt="12321 logo">palindrome<span class="brand-dot">.</span></a><button id="about" class="outline header-actions">About</button></header>
+<header class="topbar"><details id="page-menu"><summary>Generate</summary><nav class="page-nav" aria-label="Pages"><a href="?page=generate">Generate</a><a href="?page=import-grid">Import grid</a><a href="?page=simulation">Simulation</a><a href="?page=techniques">Techniques</a></nav></details><a class="brand" href="./"><img class="brand-icon" src="${import.meta.env.BASE_URL}palindrome.svg" alt="12321 logo">One line sudoku</a><button id="about" class="outline header-actions">About</button></header>
 <main id="studio">
-<section id="import-panel" class="card settings-card" hidden><h2>Import grid</h2><p class="muted">Paste a PS1 puzzle string, exported JSON, or 81 digits with 0 or . for blanks. Loading replaces the current puzzle.</p><textarea id="import-text" aria-label="Puzzle to import" spellcheck="false"></textarea><button id="load" class="primary">Load and check puzzle</button></section>
-<section id="generation" class="card settings-card"><div class="settings-heading"><h2>Make your next puzzle</h2><span class="pill">PALINDROME SUDOKU</span></div>${generationOptionsMarkup()}<div class="generate-row"><p class="muted">Generate a unique puzzle.</p><button id="generate" class="primary">Generate puzzle</button></div></section>
+<section id="import-panel" class="card settings-card" hidden><h2>Import grid</h2><p class="muted">Paste an OLS1 or PS1 puzzle string, exported JSON, or 81 digits with 0 or . for blanks. Loading replaces the current puzzle.</p><textarea id="import-text" aria-label="Puzzle to import" spellcheck="false"></textarea><button id="load" class="primary">Load and check puzzle</button></section>
+<section id="generation" class="card settings-card"><div class="settings-heading"><h2>Make your next puzzle</h2><span class="pill">FOUR LINE VARIANTS</span></div>${generationOptionsMarkup()}<div class="generate-row"><p class="muted">Generate a unique puzzle.</p><button id="generate" class="primary">Generate puzzle</button></div></section>
 <div id="status" class="status-box" role="status" aria-live="polite"><span id="status-text">Generate a puzzle or use Import grid.</span><span id="elapsed"></span><button id="cancel" class="text-button" hidden>Cancel</button></div>
-<div class="workspace"><section class="board-panel"><div class="board-heading"><span id="view-label">YOUR PUZZLE</span></div><div id="board" class="board" role="group" aria-label="Palindrome Sudoku grid"><svg id="lines" class="line-overlay" viewBox="0 0 900 900" aria-hidden="true"></svg><div id="cells" class="cells"></div></div><div class="board-footer"><span id="filled"></span></div><div class="button-pair grid-actions"><button id="reveal" class="primary" disabled>Reveal solution</button><button id="walk" class="outline" disabled>Solution walkthrough</button></div>
+<div class="workspace"><section class="board-panel"><p id="puzzle-rule" class="variant-rule"></p><div class="board-heading"><span id="view-label">YOUR PUZZLE</span></div><div id="board" class="board" role="group" aria-label="Sudoku grid"><svg id="lines" class="line-overlay" viewBox="0 0 900 900" aria-hidden="true"></svg><div id="cells" class="cells"></div></div><div class="board-footer"><span id="filled"></span></div><div class="button-pair grid-actions"><button id="reveal" class="primary" disabled>Reveal solution</button><button id="walk" class="outline" disabled>Solution walkthrough</button></div>
 <section id="walkthrough-panel" hidden><div class="walk-heading"><h2>Solution walkthrough</h2><button id="close-walk" class="text-button">Return to puzzle</button></div><p id="slide-count" class="muted"></p><h3 id="slide-title"></h3><p id="slide-description" class="muted"></p><input id="slide-range" type="range" min="0" value="0" aria-label="Solution step"><div class="button-pair"><button id="prev" class="outline">Previous step</button><button id="next" class="primary">Next step</button></div><div id="tallies"></div></section>
 <div class="export-actions"><button id="copy" class="text-button">Copy puzzle string</button><button id="export" class="text-button">Export JSON</button><button id="image" class="text-button">Save grid image</button></div></section>
 <aside>
-<section id="report" class="card" hidden><div class="section-label">SOLVING REPORT</div><h2 id="rating"></h2><p id="hardest" class="muted"></p><p class="muted">Scores add the technique weight for each productive use. Palindrome matching: +5 per step. Palindrome locked candidates: +50. Phistomefel Ring: +200. Brute force: +10,000 per guess on the successful path. Failed branches do not add to the rating.</p></section>
+<section id="report" class="card" hidden><div class="section-label">SOLVING REPORT</div><h2 id="rating"></h2><p id="hardest" class="muted"></p><p class="muted">Scores add the technique weight for each productive use. Line candidate reductions: +5 per step. Palindrome locked candidates: +50. Phistomefel Ring: +200. Brute force: +10,000 per guess on the successful path. Failed branches do not add to the rating.</p></section>
 </aside></div>
 <section id="alternatives" class="card" hidden><h2>Two valid completions</h2><p class="muted">This puzzle is not unique. Highlighted cells differ between these solutions.</p><div class="import-columns" id="alternative-grids"></div></section></main>
 <main id="simulation" hidden></main><main id="techniques" hidden><section class="card"><h1>Techniques</h1><p class="muted">Supported solving techniques and their difficulty ratings. Points are charged per productive use.</p><div class="techniques-scroll"><table class="technique-catalog"><thead><tr><th>Technique</th><th>Rating</th><th>Level</th><th>Category</th></tr></thead><tbody>${repertoire.map(t => `<tr><td>${t.name}</td><td>+${t.score}</td><td>${t.level}</td><td>${t.category}</td></tr>`).join('')}</tbody></table></div></section></main>
-<dialog id="about-dialog"><form method="dialog"><button class="text-button close" aria-label="Close About">✕</button></form><h2>Palindrome Sudoku</h2><p>Fill each row, column and 3 × 3 box with 1–9 exactly once. Every grey line must read the same in both directions.</p><p>Solving runs locally in a cancellable worker. Difficulty is an engine estimate. A timed-out check never claims uniqueness.</p><p>Based on ThermoSudoku and its GPL-licensed sudokUI technique imports.</p></dialog>
+<dialog id="about-dialog"><form method="dialog"><button class="text-button close" aria-label="Close About">✕</button></form><h2>One line sudoku</h2>${Object.values(VARIANTS).map(v => `<h3>${v.name}</h3><p>${v.rule}</p>`).join('')}<p>Solving runs locally in a cancellable worker. Difficulty is an engine estimate. A timed-out check never claims uniqueness.</p><p>Based on ThermoSudoku and its GPL-licensed sudokUI technique imports.</p></dialog>
 <dialog id="copy-dialog"><form method="dialog"><button class="text-button close">Close</button></form><h2>Copy puzzle string</h2><textarea id="copy-text" aria-label="Puzzle string" readonly></textarea></dialog>`;
 
 const highlightLegend = document.createElement('p');
@@ -57,6 +58,7 @@ $('#notation').onchange = () => {
   render();
 };
 rememberOptions($('#generation'), 'generate');
+bindVariantOptions($('#generation'));
 
 const cells = Array.from({ length: 81 }, (_, c) => {
   const button = document.createElement('div'); button.className = 'cell'; button.dataset.cell = String(c);
@@ -66,8 +68,8 @@ function status(text: string) { $('#status-text').textContent = text; }
 function save() { try { localStorage.setItem('palindrome-studio-v1', JSON.stringify(puzzle)); } catch { /* Optional. */ } }
 function cancel() { worker?.terminate(); worker = null; clearInterval(timer); $('#cancel').hidden = true; render(); }
 function invalidate() { analysis = null; solutions = []; slide = null; revealed = false; $('#alternatives').hidden = true; }
-function lineMarkup(lines: number[][]) { return lines.map(line => `<polyline points="${line.map(c => `${c % 9 * 100 + 50},${Math.floor(c / 9) * 100 + 50}`).join(' ')}"/>`).join(''); }
 function render() {
+  $('#puzzle-rule').textContent = `${VARIANTS[variantOf(puzzle)].name}: ${VARIANTS[variantOf(puzzle)].rule}`;
   const frame = slide !== null ? analysis?.frames[slide] : undefined;
   const values = frame?.values ?? (revealed ? solutions[0] : puzzle.values);
   const bad = conflicts(puzzle);
@@ -80,7 +82,7 @@ function render() {
   if (notation === 'hidden') masks = [];
   else if (notation === 'snyder') masks = snyderNotes(values, masks);
   const highlights = walkthroughHighlights(frame);
-  $('#lines').innerHTML = lineMarkup(puzzle.lines);
+  $('#lines').innerHTML = lineMarkup(puzzle);
   cells.forEach((button, c) => {
     button.className = ['cell', c % 9 === 2 || c % 9 === 5 ? 'box-right' : '', [2, 5].includes(Math.floor(c / 9)) ? 'box-bottom' : '', puzzle.givens[c] ? 'given' : '', !revealed && !frame && bad.has(c) ? 'conflict' : '', frame?.placements.some(p => p.cell === c) ? 'step-placement' : ''].join(' ');
     for (const role of ['primary', 'secondary', 'fins'] as const) {
@@ -109,7 +111,7 @@ function render() {
   $('.workspace aside').hidden = importing;
   $('.workspace').classList.toggle('import-workspace', importing);
   const difficulty = analysis ? `${analysis.level} · ${analysis.score.toLocaleString()} points` : worker ? 'Checking…' : 'Not rated';
-  $('#import-summary').textContent = `Difficulty: ${difficulty} · ${puzzle.givens.filter(Boolean).length} givens · ${puzzle.lines.length} palindromes`;
+  $('#import-summary').textContent = `Difficulty: ${difficulty} · ${puzzle.givens.filter(Boolean).length} givens · ${puzzle.lines.length} lines · ${VARIANTS[variantOf(puzzle)].name}`;
   if (analysis) { $('#rating').textContent = `${analysis.level} · ${analysis.score.toLocaleString()} points`; $('#hardest').textContent = `Hardest technique: ${analysis.hardest}. ${analysis.guesses} Brute force steps on the solution path.`; }
   if (frame && analysis) {
     $('#slide-count').textContent = `Step ${slide! + 1} of ${analysis.frames.length}`; $('#slide-title').textContent = frame.title; $('#slide-description').textContent = frame.description;
@@ -123,7 +125,7 @@ function start(action: 'generate' | 'check') {
   generationStart = performance.now(); $('#elapsed').textContent = ''; $('#cancel').hidden = false;
   worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' });
   timer = setInterval(() => { $('#elapsed').textContent = `${((performance.now() - generationStart) / 1000).toFixed(1)} s`; }, 100);
-  status(action === 'generate' ? 'Generating a unique palindrome puzzle…' : 'Checking solutions and recording the solving steps…');
+  status(action === 'generate' ? 'Generating a unique puzzle…' : 'Checking solutions and recording the solving steps…');
   worker.onerror = () => { cancel(); status('The solver worker could not finish. Please try again.'); };
   worker.onmessage = (event: MessageEvent<{ progress?: string; error?: string; generated?: Generated; result?: SolveResult; analysis?: Analysis; analysisError?: string }>) => {
     const data = event.data;
@@ -135,9 +137,9 @@ function start(action: 'generate' | 'check') {
       slide = null; revealed = false; $('#alternatives').hidden = true; save(); status(`Unique puzzle generated in ${(data.generated.elapsed / 1000).toFixed(1)} s. ${analysis.level} · ${analysis.score.toLocaleString()} points.`);
     } else if (data.result) {
       invalidate(); const result = data.result;
-      if (result.solutions.length > 1) { solutions = result.solutions; showAlternatives(); status('Multiple solutions. Add more givens or palindrome constraints.'); }
+      if (result.solutions.length > 1) { solutions = result.solutions; showAlternatives(); status('Multiple solutions. Add more givens or line constraints.'); }
       else if (!result.exhausted) status('Time limit reached: uniqueness is inconclusive. Add givens and try again.');
-      else if (!result.solutions.length) status('No solution. Check the givens and mirrored positions on your lines.');
+      else if (!result.solutions.length) status('No solution. Check the givens and line constraints.');
       else { solutions = result.solutions; analysis = data.analysis ?? null; status(`Exactly one solution.${data.analysisError ? ' Walkthrough unavailable: ' + data.analysisError : ' Reveal it or follow the walkthrough.'}`); }
     }
     if (analysis) { slide = 0; renderTechniqueTallies($('#tallies'), analysis, navigateToStep); }
@@ -151,7 +153,7 @@ function navigateToStep(index: number) {
 }
 function showAlternatives() {
   $('#alternatives').hidden = false;
-  $('#alternative-grids').innerHTML = solutions.map((values, index) => `<div><h3>Solution ${index + 1}</h3><div class="board"><svg class="line-overlay" viewBox="0 0 900 900">${lineMarkup(puzzle.lines)}</svg><div class="cells">${values.map((v, c) => `<div class="cell ${[2, 5].includes(c % 9) ? 'box-right' : ''} ${[2, 5].includes(Math.floor(c / 9)) ? 'box-bottom' : ''} ${solutions[0][c] !== solutions[1][c] ? 'different-cell' : ''}"><span class="digit">${v}</span></div>`).join('')}</div></div></div>`).join('');
+  $('#alternative-grids').innerHTML = solutions.map((values, index) => `<div><h3>Solution ${index + 1}</h3><div class="board"><svg class="line-overlay" viewBox="0 0 900 900">${lineMarkup(puzzle)}</svg><div class="cells">${values.map((v, c) => `<div class="cell ${[2, 5].includes(c % 9) ? 'box-right' : ''} ${[2, 5].includes(Math.floor(c / 9)) ? 'box-bottom' : ''} ${solutions[0][c] !== solutions[1][c] ? 'different-cell' : ''}"><span class="digit">${v}</span></div>`).join('')}</div></div></div>`).join('');
 }
 $('#generate').onclick = () => start('generate');
 $('#cancel').onclick = () => { cancel(); status('Cancelled. Your puzzle has been kept.'); };
@@ -168,10 +170,10 @@ $('#copy').onclick = async () => {
   try { await navigator.clipboard.writeText(text); status('Puzzle string copied.'); } catch { $<HTMLTextAreaElement>('#copy-text').value = text; $<HTMLDialogElement>('#copy-dialog').showModal(); $<HTMLTextAreaElement>('#copy-text').select(); }
 };
 function download(blob: Blob, filename: string) { const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-$('#export').onclick = () => download(new Blob([JSON.stringify(puzzle, null, 2)], { type: 'application/json' }), 'palindrome-sudoku.json');
+$('#export').onclick = () => download(new Blob([JSON.stringify(puzzle, null, 2)], { type: 'application/json' }), 'one-line-sudoku.json');
 $('#image').onclick = () => {
   const values = slide !== null && analysis ? analysis.frames[slide].values : revealed ? solutions[0] : puzzle.values;
-  gridImageCanvas(puzzle, values).toBlob(blob => { if (blob) download(blob, 'palindrome-sudoku.png'); });
+  gridImageCanvas(puzzle, values).toBlob(blob => { if (blob) download(blob, 'one-line-sudoku.png'); });
 };
 function navigate() {
   if (location.href.includes('#')) window.history.replaceState(window.history.state, '', location.pathname + location.search);
